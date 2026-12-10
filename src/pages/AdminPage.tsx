@@ -1,9 +1,10 @@
 import React from 'react';
 import { Tabs, Typography } from 'antd';
-import { CrownOutlined, MenuOutlined, PictureOutlined } from '@ant-design/icons';
+import { CrownOutlined, MenuOutlined, PictureOutlined, SolutionOutlined } from '@ant-design/icons';
 import MenuManager from '../components/admin/MenuManager';
 import BannerManager from '../components/admin/BannerManager';
 import CommonCodeManager from '../components/admin/CommonCodeManager';
+import EstimateSupplierManager from '../components/admin/EstimateSupplierManager';
 
 const { Title } = Typography;
 
@@ -39,6 +40,15 @@ export default function AdminPage({
         </span>
       ),
       children: <CommonCodeManager />,
+    },
+    {
+      key: 'estimate_supplier',
+      label: (
+        <span>
+          <SolutionOutlined /> 견적서 공급자
+        </span>
+      ),
+      children: <EstimateSupplierManager />,
     },
   ];
 

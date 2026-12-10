@@ -32,6 +32,7 @@ import PageLayout from './components/PageLayout';
 import LocationPage from './pages/LocationPage';
 import Dashboard from './pages/Dashboard';
 import AdminPage from './pages/AdminPage';
+import EstimateManager from './components/admin/EstimateManager';
 import UsedProductList from './pages/used/UsedProductList';
 import UsedProductDetail from './pages/used/UsedProductDetail';
 import UsedProductForm from './pages/used/UsedProductForm';
@@ -69,6 +70,16 @@ function AppInner() {
   const zoomStyle = { zoom: fontScale, '--font-zoom': fontScale } as React.CSSProperties;
 
   const isAdmin = currentUser?.isAdmin ?? false;
+  const isManagerOrAdmin = isAdmin || (currentUser?.roles?.includes('MANAGER') ?? false);
+
+  // 메뉴 접근 가능 여부 (견적서는 MANAGER/SYSTEM, 그 외 관리자 메뉴는 SYSTEM)
+  const isEstimateMenu = (m?: any) => m?.path === '/estimates' || m?.path === '/board';
+  const canAccessMenu = (m?: any) => {
+    if (!m) return true;
+    if (isEstimateMenu(m)) return isManagerOrAdmin;
+    if (m.path === '/admin' || m.requires_admin) return isAdmin;
+    return true;
+  };
 
   // 메뉴 로드
   const loadSiteMenus = useCallback(async () => {
@@ -80,9 +91,9 @@ function AppInner() {
     if (!error) setSiteMenus(data || []);
   }, []);
 
-  // 메인화면 보이기 메뉴 (show_on_main=true, order_index 순)
+  // 메인화면 보이기 메뉴 (show_on_main=true, order_index 순, 권한 체크)
   const mainMenus = (siteMenus as any[])
-    .filter((m: any) => m.show_on_main)
+    .filter((m: any) => m.show_on_main && canAccessMenu(m))
     .sort((a: any, b: any) => a.order_index - b.order_index);
 
   useEffect(() => {
@@ -94,7 +105,7 @@ function AppInner() {
     if (!expiredAt) return;
     message.warning('30분간 활동이 없어 자동 로그아웃되었습니다.');
     clearExpired();
-    if (['/admin', '/profile'].includes(location.pathname) || location.pathname.endsWith('/write') || location.pathname.includes('/edit/')) {
+    if (['/admin', '/profile', '/estimates', '/board'].includes(location.pathname) || location.pathname.endsWith('/write') || location.pathname.includes('/edit/')) {
       navigate('/');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,7 +133,7 @@ function AppInner() {
   const handleLogout = () => {
     logout();
     message.info('로그아웃 되었습니다.');
-    if (currentPage === '/admin' || currentPage === '/profile') navigate('/');
+    if (['/admin', '/profile', '/estimates', '/board'].includes(currentPage)) navigate('/');
   };
 
   // 페이지 렌더
@@ -174,6 +185,23 @@ function AppInner() {
             />
           )
         } />
+
+        <Route path="/estimates" element={
+          isManagerOrAdmin ? (
+            <PageLayout title="견적서">
+              <EstimateManager />
+            </PageLayout>
+          ) : (
+            <Result
+              status="403"
+              title="접근 권한 없음"
+              subTitle="관리자(MANAGER, SYSTEM) 권한이 필요합니다."
+              extra={<Button type="primary" onClick={() => navigate('/')}>홈으로 가기</Button>}
+            />
+          )
+        } />
+
+        <Route path="/board" element={<Navigate to="/estimates" replace />} />
 
         <Route path="/location" element={
           <PageLayout title="오시는 길">
@@ -299,8 +327,8 @@ function AppInner() {
     const parentMenus = siteMenus.filter((m: any) => !m.parent_id);
 
     parentMenus.forEach((parent: any) => {
-      // 관리자 전용 메뉴 처리
-      if (parent.requires_admin && !isAdmin) return;
+      // 권한 전용 메뉴 처리 (견적서: MANAGER/SYSTEM, 기타 관리자 메뉴: SYSTEM)
+      if (!canAccessMenu(parent)) return;
 
       if (!parent.is_active) return;
 
@@ -310,10 +338,10 @@ function AppInner() {
         icon: <MenuOutlined />,
       };
 
-      const subMenus = siteMenus.filter((m: any) => m.parent_id === parent.id);
-      if (subMenus.length > 0) {
-        const activeSubMenus = subMenus.filter((sub: any) => sub.is_active && (!sub.requires_admin || isAdmin));
-
+      const activeSubMenus = siteMenus.filter(
+        (m: any) => m.parent_id === parent.id && m.is_active && canAccessMenu(m)
+      );
+      if (activeSubMenus.length > 0) {
         item.children = activeSubMenus.map((sub: any) => ({
           key: sub.path || `menu-${sub.id}`,
           label: sub.name,
@@ -321,18 +349,12 @@ function AppInner() {
 
         // 부모 메뉴 클릭 시 하위 메뉴가 있다면 첫 번째 활성화된 하위 메뉴로 이동
         item.onTitleClick = () => {
-          if (parent.requires_admin && !isAdmin) {
+          if (!canAccessMenu(parent)) {
             message.warning('관리자 권한이 필요합니다.');
             return;
           }
-          if (activeSubMenus.length > 0) {
-            const firstSub = activeSubMenus[0];
-            navigate(firstSub.path || `menu-${firstSub.id}`);
-          } else if (parent.path === '/admin' || parent.requires_admin) {
-            navigate('/admin');
-          } else {
-            navigate(parent.path || `menu-${parent.id}`);
-          }
+          const firstSub = activeSubMenus[0];
+          navigate(firstSub.path || `menu-${firstSub.id}`);
         };
       }
 
@@ -394,9 +416,9 @@ function AppInner() {
           selectedKeys={[currentPage]}
           onClick={(e) => {
             const clickedItem = siteMenus.find(
-              (m) => m.path === e.key || `menu-${m.id}` === e.key
+              (m: any) => m.path === e.key || `menu-${m.id}` === e.key
             );
-            if ((e.key === '/admin' || clickedItem?.requires_admin) && !isAdmin) {
+            if ((e.key === '/admin' && !isAdmin) || !canAccessMenu(clickedItem)) {
               message.warning('관리자 권한이 필요합니다.');
               return;
             }
