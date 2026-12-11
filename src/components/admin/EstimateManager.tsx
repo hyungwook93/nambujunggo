@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { toPng } from 'html-to-image';
 import { Table, Button, Space, Typography, Checkbox, Empty, Input, Select, Segmented, Card, App as AntApp } from 'antd';
 import {
   FileTextOutlined,
   PlusOutlined,
   MinusOutlined,
   PrinterOutlined,
+  PictureOutlined,
   SaveOutlined,
   DeleteOutlined,
   UnorderedListOutlined,
@@ -119,6 +121,7 @@ function NumInput({
 /* ====================================================================== */
 export default function EstimateManager() {
   const { message, modal } = AntApp.useApp();
+  const captureRef = useRef<HTMLDivElement>(null);
 
   const [mode, setMode] = useState<'list' | 'form' | 'detail'>('list');
   const [list, setList] = useState<any[]>([]);
@@ -438,6 +441,22 @@ export default function EstimateManager() {
     window.print();
   };
 
+  const saveImage = async () => {
+    const node = captureRef.current?.querySelector('.estimate-paper') as HTMLElement | null;
+    if (!node) return;
+    try {
+      const safe = (s: string) => s.replace(/[\\/:*?"<>|]/g, '').trim();
+      const fileName = `${date.y}-${pad(date.m)}-${pad(date.d)}_${safe(customer) || '업체명없음'}_견적서.png`;
+      const url = await toPng(node, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true });
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+    } catch {
+      message.error('이미지 저장에 실패했습니다');
+    }
+  };
+
   if (mode === 'detail') {
     return (
       <div className="admin-page">
@@ -448,6 +467,9 @@ export default function EstimateManager() {
           <Space wrap>
             <Button icon={<PrinterOutlined />} onClick={printWithTitle}>
               인쇄
+            </Button>
+            <Button icon={<PictureOutlined />} onClick={saveImage}>
+              사진 저장
             </Button>
             <Button icon={<EditOutlined />} onClick={() => setMode('form')}>
               수정
@@ -462,6 +484,9 @@ export default function EstimateManager() {
         <FitPaper>
           <EstimatePaper {...paperData} />
         </FitPaper>
+        <div ref={captureRef} className="no-print" style={{ position: 'fixed', left: -10000, top: 0, width: PAPER_PX, pointerEvents: 'none' }}>
+          <EstimatePaper {...paperData} />
+        </div>
         {createPortal(
           <div className="est-print-root">
             <EstimatePaper {...paperData} />
@@ -738,7 +763,7 @@ function EstimatePaper(p: {
             <col style={{ width: '8mm' }} />
             <col style={{ width: '17mm' }} />
             <col />
-            <col style={{ width: '9mm' }} />
+            <col style={{ width: '14mm' }} />
             <col style={{ width: '28mm' }} />
           </colgroup>
           <tbody>
@@ -750,7 +775,7 @@ function EstimatePaper(p: {
             <tr>
               <td className="lb">상&nbsp;&nbsp;&nbsp;호</td>
               <td><div className="cell">{p.supplier.name}</div></td>
-              <td className="lb">성<br />명</td>
+              <td className="lb" style={{ whiteSpace: 'nowrap' }}>성&nbsp;&nbsp;명</td>
               <td><div className="cell">{p.supplier.owner}</div></td>
             </tr>
             <tr>
@@ -760,7 +785,7 @@ function EstimatePaper(p: {
             <tr>
               <td className="lb">업&nbsp;&nbsp;&nbsp;태</td>
               <td><div className="cell">{p.supplier.biz_type}</div></td>
-              <td className="lb">종<br />목</td>
+              <td className="lb" style={{ whiteSpace: 'nowrap' }}>종&nbsp;&nbsp;목</td>
               <td><div className="cell small">{p.supplier.biz_item}</div></td>
             </tr>
           </tbody>
